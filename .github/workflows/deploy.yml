@@ -1,0 +1,31 @@
+name: Deploy
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: unzip -q "$(ls *.zip | head -1)"
+      - run: npm ci && npm test && npm run build
+        working-directory: keva
+      - working-directory: keva
+        env: {SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'}
+        run: |
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" npx --yes firebase-tools@14 deploy --only hosting,firestore:rules --project kevacustomize
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q "$(ls *.zip | head -1)"
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          workingDirectory: keva/worker
+          secrets: GEMINI_API_KEY
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
